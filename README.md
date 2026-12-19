@@ -26,11 +26,52 @@ Protocol X is an experimental Windows security-research project focused on the p
 
 ---
 
-## Why this project exists
+## Why this project exists and what is its purpose?
 
-Deleting a file and removing the traces associated with it are different operations. Modern Windows systems and applications maintain databases, caches, histories, profile data, and recovery metadata for legitimate operational reasons.
+Deleting a file and removing the traces associated with it are two fundamentally different operations.
 
-Protocol X explores this problem from a controlled security-research perspective. It is not a general-purpose privacy cleaner, a certified media-sanitization product, or a substitute for a vendor-supported device-reset or cryptographic-erase procedure.
+Modern operating systems and applications maintain a large amount of supporting data for legitimate reasons: performance optimization, user experience, diagnostics, recovery mechanisms, and system management. As a result, a machine may retain information about previous activity long after a user believes the data has been removed.
+
+Protocol X explores this problem from a controlled security research perspective.
+
+It is **not** intended to be a general-purpose privacy cleaner, a certified media sanitization solution, or a replacement for vendor-supported reset procedures and cryptographic erase mechanisms.
+
+The goal of Protocol X is to investigate the automation of forensic artifact removal in Windows environments by examining the various locations where traces of user activity, system state, and historical behavior may exist.
+
+The project focuses on identifying and understanding artifacts that may reveal information about:
+
+- user activity,
+- system configuration,
+- application usage,
+- authentication state,
+- previous actions performed on the machine.
+
+Modern operating systems continuously generate traces through:
+
+- application state,
+- operating system databases,
+- cached information,
+- historical records,
+- configuration stores,
+- authentication-related artifacts,
+- user interaction metadata.
+
+The purpose of Protocol X is to demonstrate how fragmented and distributed a user's digital footprint can become, and how traditional deletion methods may leave behind information that can still be useful during forensic analysis.
+
+This project approaches the problem from both red-team and defensive security perspectives:
+
+> Understanding what information remains after cleanup is essential for both attackers and defenders.
+
+By studying these artifacts in controlled environments, security professionals can improve:
+
+- incident response procedures,
+- privacy engineering,
+- forensic investigation techniques,
+- endpoint hardening strategies,
+- security awareness.
+
+Protocol X does not focus on a single file, folder, or application. Instead, it explores the broader concept of **digital identity traces** — the collection of artifacts created through everyday computer usage that can reveal information about a machine, its configuration, and its user.
+
 
 ## High-level capabilities
 
