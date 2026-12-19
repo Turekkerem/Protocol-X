@@ -208,4 +208,16 @@ The operator is responsible for obtaining written authorization, validating the 
 
 ## Status
 
-Experimental source snapshot. Behaviour may vary by Windows build and privilege context. No claim is made that the program performs certified secure erasure or produces a machine free of recoverable forensic artefacts.
+Experimental source snapshot. Behaviour may vary by Windows build, installed software, system configuration, and privilege context.
+
+Protocol X is a research project and does **not** claim to perform certified secure erasure or guarantee a machine completely free of recoverable forensic artifacts.
+
+Users should be aware of several important limitations:
+
+- Execution can be interrupted. If the process is stopped before completion, only completed operations will have taken effect and remaining artifacts may still exist.
+- Some directories or files may not be removed successfully due to active handles, permission restrictions, system protection mechanisms, or locked user profiles. In such cases, directory names or paths may still reveal information about previous usage.
+- Protocol X creates execution logs and a manifest for research, debugging, and verification purposes. These files are additional artifacts and may need to be handled separately depending on the test scenario.
+
+Future versions may introduce additional workflow options, such as an optional reboot-assisted completion stage (`--reboot`) or configurable logging behavior (`--no-writing-logs`).
+
+Protocol X intentionally remains a security research tool rather than malware. It does not implement hidden persistence, anti-analysis techniques, or mechanisms designed to prevent legitimate interruption. Any future improvements in execution resilience must maintain this distinction.
