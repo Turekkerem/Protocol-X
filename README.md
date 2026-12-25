@@ -3,221 +3,1516 @@
 ```text
   ██████╗ ██████╗  ██████╗ ████████╗ ██████╗  ██████╗ ██████╗ ██╗         ██╗  ██╗
   ██╔══██╗██╔══██╗██╔═══██╗╚══██╔══╝██╔═══██╗██╔════╝██╔═══██╗██║         ╚██╗██╔╝
-  ██████╔╝██████╔╝██║   ██║   ██║   ██║   ██║██║     ██║   ██║██║          ╚███╔╝ 
-  ██╔═══╝ ██╔══██╗██║   ██║   ██║   ██║   ██║██║     ██║   ██║██║          ██╔██╗ 
+  ██████╔╝██████╔╝██║   ██║   ██║   ██║   ██║██║     ██║   ██║██║          ╚███╔╝
+  ██╔═══╝ ██╔══██╗██║   ██║   ██║   ██║   ██║██║     ██║   ██║██║          ██╔██╗
   ██║     ██║  ██║╚██████╔╝   ██║   ╚██████╔╝╚██████╗╚██████╔╝███████╗    ██╔╝ ██╗
   ╚═╝     ╚═╝  ╚═╝ ╚═════╝    ╚═╝    ╚═════╝  ╚═════╝ ╚═════╝ ╚══════╝    ╚═╝  ╚═╝
 ```
 
 <p align="center">
   <strong>The last protocol before silence.</strong><br>
-  Windows · C++20 · Security Research
+  Windows · Native C++ · Security Research · Digital Forensics
 </p>
-
-Protocol X is an experimental Windows security-research project focused on the persistence of filesystem, application, account, and operating-system artifacts. It demonstrates how much state a Windows installation can retain beyond ordinary file deletion.
-
-> [!CAUTION]
-> **Protocol X is highly destructive software.** Its current source can overwrite and remove files, alter registry data, clear event records, remove recovery snapshots, modify local account state, and affect Windows services and scheduled tasks.
->
-> Do not run it on a daily-use machine, a production endpoint, or any system containing data that matters. Use only a disposable, isolated test environment that you own or are explicitly authorized to administer. Assume that data and account access may be permanently lost.
-
-> [!WARNING]
-> The confirmation prompts are not a substitute for authorization, backups, or a tested recovery plan. The `--yes` switch bypasses the interactive confirmation gates. Never treat the absence of a prebuilt executable as a security boundary.
 
 ---
 
-## Why this project exists and what is its purpose?
+## Table of Contents
 
-Deleting a file and removing the traces associated with it are two fundamentally different operations.
+- [1. Project Overview](#1-project-overview)
+- [2. Purpose and Research Objectives](#2-purpose-and-research-objectives)
+- [3. Security Notice](#3-security-notice)
+- [4. Technical Overview](#4-technical-overview)
+- [5. Architecture](#5-architecture)
+- [6. Execution Workflow](#6-execution-workflow)
+- [7. Modules and Capabilities](#7-modules-and-capabilities)
+- [8. Command-Line Interface](#8-command-line-interface)
+- [9. Configuration and Default Behavior](#9-configuration-and-default-behavior)
+- [10. Interactive Safety Mechanisms](#10-interactive-safety-mechanisms)
+- [11. File-by-File Source Documentation](#11-file-by-file-source-documentation)
+- [12. Logging and Generated Artifacts](#12-logging-and-generated-artifacts)
+- [13. Implementation Details](#13-implementation-details)
+- [14. Known Limitations and Technical Debt](#14-known-limitations-and-technical-debt)
+- [15. Security Considerations](#15-security-considerations)
+- [16. Testing and Research Environment](#16-testing-and-research-environment)
+- [17. Development Roadmap](#17-development-roadmap)
+- [18. Potential Future Improvements](#18-potential-future-improvements)
+- [19. Project Philosophy](#19-project-philosophy)
+- [20. Current Project Status](#20-current-project-status)
 
-Modern operating systems and applications maintain a large amount of supporting data for legitimate reasons: performance optimization, user experience, diagnostics, recovery mechanisms, and system management. As a result, a machine may retain information about previous activity long after a user believes the data has been removed.
+---
 
-Protocol X explores this problem from a controlled security research perspective.
+# 1. Project Overview
 
-It is **not** intended to be a general-purpose privacy cleaner, a certified media sanitization solution, or a replacement for vendor-supported reset procedures and cryptographic erase mechanisms.
+Protocol X is an experimental Windows security-research project investigating the persistence of filesystem, application, account, registry, and operating-system artifacts.
 
-The goal of Protocol X is to investigate the automation of forensic artifact removal in Windows environments by examining the various locations where traces of user activity, system state, and historical behavior may exist.
+The project examines a fundamental property of modern operating systems:
 
-The project focuses on identifying and understanding artifacts that may reveal information about:
+**Deleting information does not necessarily mean eliminating every artifact associated with that information.**
 
-- user activity,
-- system configuration,
-- application usage,
-- authentication state,
-- previous actions performed on the machine.
+Windows and its applications continuously generate supporting data to improve performance, provide recovery capabilities, maintain application state, and support diagnostics.
 
-Modern operating systems continuously generate traces through:
+These mechanisms are beneficial during ordinary operation, but they also create a distributed record of activity that may remain available long after the original user action has taken place.
 
-- application state,
-- operating system databases,
-- cached information,
-- historical records,
-- configuration stores,
-- authentication-related artifacts,
-- user interaction metadata.
+Protocol X was created to study this phenomenon through a modular C++ implementation targeting native Windows APIs.
 
-The purpose of Protocol X is to demonstrate how fragmented and distributed a user's digital footprint can become, and how traditional deletion methods may leave behind information that can still be useful during forensic analysis.
+Its source code contains separate components for filesystem processing, browser profiles, credential-related locations, Windows activity history, registry data, diagnostic records, local accounts, scheduled tasks, services, and system recovery state.
 
-This project approaches the problem from both red-team and defensive security perspectives:
+The project is intentionally designed around the concept of a digital footprint rather than a single file or application.
 
-> Understanding what information remains after cleanup is essential for both attackers and defenders.
+It is not a conventional temporary-file cleaner, an antivirus product, a backup utility, or a certified media-sanitization solution.
 
-By studying these artifacts in controlled environments, security professionals can improve:
+Protocol X is an experimental security-research implementation. Its behavior must be evaluated against the actual source code rather than interpreted as a guarantee that every targeted artifact will be removed.
 
-- incident response procedures,
-- privacy engineering,
-- forensic investigation techniques,
-- endpoint hardening strategies,
-- security awareness.
+---
 
-Protocol X does not focus on a single file, folder, or application. Instead, it explores the broader concept of **digital identity traces** — the collection of artifacts created through everyday computer usage that can reveal information about a machine, its configuration, and its user.
+# 2. Purpose and Research Objectives
 
+## 2.1 The problem of persistent digital traces
 
-## High-level capabilities
+A Windows installation maintains information in many independent locations.
 
-The source is divided into modules that work across several classes of system state:
+Examples include:
 
-| Area | Source-level scope |
-|---|---|
-| Filesystem | Processing of selected user-profile locations, configured extra roots, temporary data, and selected application data. The file-processing path can transform file contents and subsequently change file names, lengths, and existence. |
-| Windows activity traces | Explorer history, recent-item data, Jump Lists, thumbnails, caches, and related profile artefacts. |
-| Browser profiles | Chromium-family and Firefox profile data, including browser databases, session state, and local profile storage. |
-| Credential-related data | Selected developer, remote-access, VPN, and application credential locations. |
-| Registry | Selected per-user and machine-wide registry artefacts associated with application use, file access, and system activity. |
-| Forensic and diagnostic data | Selected compatibility, execution, search, resource-usage, diagnostic, and event-record stores. Additional locations are included in the deeper processing path. |
-| Scheduled tasks and services | Windows task and service coordination is part of the main workflow. The aggressive mode changes the task-preservation policy. |
-| Local accounts | The account module can change local account names and password state, and may attempt to move profile directories. |
-| Recovery state | The recovery module targets Volume Shadow Copy data. |
-| Desktop state | The wallpaper module creates a noise-pattern bitmap and sets it as the desktop wallpaper. |
+- Filesystem metadata.
+- Application configuration databases.
+- Browser profile databases.
+- Recent-file records.
+- Windows Explorer history.
+- Jump Lists.
+- Thumbnail and icon caches.
+- Search indexes.
+- Registry values and subkeys.
+- Application compatibility records.
+- Execution-related diagnostics.
+- Event channels.
+- Authentication-related storage.
+- User profile configuration.
+- System recovery information.
 
-The exact result depends on Windows version, permissions, running applications, file locks, and the state of the machine. A successful pass through a module does not prove that every artefact was found or removed.
+These artifacts are generated by different Windows subsystems and third-party applications.
 
-## Interactive confirmation
+Consequently, a single cleanup operation cannot be assumed to address all representations of a particular activity.
 
-When interactive confirmation is enabled, the program presents two separate gates:
+For example, opening a document may result in information being maintained by several independent components. The document itself is only one part of the resulting digital footprint.
 
-1. A plain-language warning describing the destructive scope, followed by an explicit confirmation prompt.
-2. A randomly generated, case-sensitive eight-character token that must be entered exactly.
+Protocol X explores how these records are distributed and how difficult it is to establish a complete picture of system state.
 
-The program also checks for an elevated process token and requests UAC elevation when it is not already elevated. These checks reduce accidental execution; they do not make the operation safe.
+## 2.2 Research objectives
 
-## Command-line interface: source inventory
+The principal research objectives are:
 
-The parser in `main.cpp` recognises the options below. This table documents the source interface; it is not a recommendation to execute the program or combine destructive options.
+**Artifact identification**
 
-| Option | Meaning in the current source | Important limitation |
-|---|---|---|
-| `--help`, `-h` | Prints the usage text and exits. | The built-in usage text does not enumerate every switch accepted by the parser. |
-| `--dry-run` | Selects the simulation path in modules that check this setting. | **Not fully side-effect-free in this source snapshot.** File processing clears file attributes before the dry-run check, and service stop/start routines are still called. Do not assume it is a safe read-only audit mode. |
-| `--scorched` | Enables the more aggressive processing policy in selected modules. | It changes only the modules that explicitly inspect this setting; it is not a single universal scope switch. |
-| `--deep` | Enables additional forensic processing and deeper service handling. | It increases the amount of system state involved. |
-| `--yes` | Skips both interactive confirmation gates. | Removes the program's principal interactive safety barrier. |
-| `--keep-downloads` | Skips Download-folder roots in the primary known-folder file-processing loop. | It is **not** a global exclusion rule for every module or every path. |
-| `--passes N` | Sets the configured overwrite-pass count. | Values below `1` are normalised to `1`; the source does not define a practical upper bound. |
-| `--plain` | Selects direct random-byte writes instead of the default XOR-based transform. | This changes the transform method, not the overall destructive workflow. |
-| `--users a,b,c` | Restricts the account module to the supplied account names. | It does not globally scope the browser, filesystem, registry, or other modules to those accounts. |
-| `--dir PATH` | Adds a filesystem root to the extra-roots processing list. | It is separate from the built-in known-folder selection. |
-| `--media-only` | Applies the multimedia-extension filter to the primary known-folder file-processing pass. | It does **not** restrict the other modules to multimedia data. |
-| `--no-media` | Disables the primary known-folder file-processing module. | Other modules may still process their own files. |
-| `--no-browsers` | Disables browser-profile processing. | It does not disable unrelated history or credential modules. |
-| `--no-users` | Disables the local-account module. | It does not change the scope of other modules. |
-| `--no-shadows` | Disables the shadow-copy module. | It does not preserve other recovery or diagnostic data targeted elsewhere. |
-| `--no-wallpaper` | Disables the wallpaper module. | It does not disable the other filesystem modules. |
+Study the locations in which Windows and commonly used applications maintain information about previous activity.
 
-### Default configuration
+**Cross-component analysis**
 
-The `Config` structure enables most processing modules by default. The main workflow includes filesystem processing, traces, history, browser data, credential-related locations, registry data, forensic data, scheduled tasks, local accounts, wallpaper handling, extra roots, shadow copies, service coordination, and an Explorer restart.
+Examine the relationship between filesystem data, application state, registry records, diagnostic information, and user profiles.
 
-There are no command-line switches in the current parser to independently disable every one of those modules. In particular, the parser does not expose individual `--no-*` switches for history, credentials, registry, forensic processing, scheduled tasks, or service handling.
+**Modular architecture**
 
-## Important implementation notes
+Organize independent categories of Windows state into separate C++ source modules.
+
+**Windows API research**
+
+Investigate native Windows interfaces for filesystem operations, registry access, account management, privilege management, system configuration, and process coordination.
+
+**Operational observability**
+
+Maintain logs and a processing manifest that can be used to examine the execution of the program.
+
+**Implementation evaluation**
+
+Identify limitations related to operating-system permissions, file locking, incomplete access, filesystem behavior, application-specific storage, and inconsistent Windows configurations.
+
+## 2.3 Defensive relevance
+
+Research into persistent artifacts is relevant to several areas of information security:
+
+- Digital forensics.
+- Incident response.
+- Endpoint security.
+- Privacy engineering.
+- Windows administration.
+- Security control validation.
+- Data lifecycle management.
+- Security architecture.
+
+Understanding how operating systems retain information can help defenders identify evidence sources, improve monitoring, and evaluate the effectiveness of administrative cleanup procedures.
+
+> Protocol X is intended for controlled research and authorized laboratory environments. It must not be used to conceal unauthorized activity, interfere with investigations, or destroy information belonging to others.
+
+---
+
+# 3. Security Notice
+
+> [!CAUTION]
+> **Protocol X is highly destructive software.**
+>
+> Its current implementation contains operations capable of modifying or destroying files, registry data, account configuration, scheduled tasks, Windows event records, recovery snapshots, and other important system state.
+>
+> It can also affect authentication and system availability.
+>
+> Do not execute it on a daily-use workstation, production endpoint, shared computer, or any installation containing information that must be preserved.
 
 > [!WARNING]
-> The following points are based on the submitted source and should be reviewed before any controlled evaluation. They describe limitations in the current implementation, not guarantees of safe behaviour.
+> The program does not provide a complete transactional rollback mechanism.
+>
+> A failed operation does not guarantee that the affected state will remain unchanged. Some operations can succeed while other operations fail, resulting in a partially modified system.
 
-### `--dry-run` is not a complete no-op
+## 3.1 Potential consequences
 
-In the current source, the file-processing helper clears file attributes before it delegates to the overwrite routine. The main workflow also invokes the service stop/start helpers without guarding those calls with the dry-run setting. As a result, `--dry-run` should not be represented as a guaranteed read-only mode.
+The current source includes functionality that may:
 
-### Scope switches are module-specific
+- Change file contents.
+- Rename files.
+- Truncate files.
+- Delete files.
+- Remove empty directories.
+- Modify Windows registry keys and values.
+- Process browser profile data.
+- Process credential-related locations.
+- Remove local account passwords.
+- Rename local user accounts.
+- Attempt to move user profile directories.
+- Change Windows logon configuration.
+- Remove scheduled tasks.
+- Stop selected Windows services.
+- Delete event records.
+- Remove Volume Shadow Copy data.
+- Modify desktop wallpaper configuration.
+- Restart Windows Explorer.
 
-`--media-only`, `--keep-downloads`, and `--users` do not impose a universal scope boundary across the whole program. Their effects are limited to the code paths that read those configuration values. Other modules may still process data outside the apparent scope implied by those option names.
+Some of these operations can result in permanent data loss or unexpected authentication behavior.
 
-### Randomness fallback
+## 3.2 Important distinction
 
-The overwrite helper first attempts to use the Windows system-preferred BCrypt random provider. The source then contains fallback paths, ending in `rand()` if the earlier providers fail. That final fallback is not a cryptographic random-number generator, so the implementation should not claim an unconditional CSPRNG guarantee.
+Protocol X does not implement a universally reliable secure-erasure mechanism.
 
-### Overwrite is not guaranteed media sanitization
+Software-level overwriting is not equivalent to guaranteed physical media sanitization.
 
-Software-level overwriting cannot guarantee removal of every physical or logical copy on SSDs, storage devices with wear levelling, copy-on-write filesystems, virtual disks, snapshots, synchronised folders, or remote backups. A successful program exit is not proof of forensic unrecoverability.
+Storage controllers, SSD wear-leveling, copy-on-write filesystems, snapshots, virtual disks, synchronization services, and external backups may retain additional copies of information.
 
-### Account changes can break access
+A successful execution summary is not proof that all recoverable information has been eliminated.
 
-The account module can rename local accounts, attempt to move profile directories, and set account passwords to an empty value. The source also changes Windows logon-related registry state when the currently logged-in account is renamed. These operations can leave a test installation in an unexpected or inaccessible state.
+## 3.3 Authorization
 
-### Failure is not always fatal
+Use of this software must be limited to:
 
-Several modules continue after an individual operation fails. Locked files, inaccessible registry locations, unsupported paths, and operating-system differences can produce partial results. The summary counters and manifest are diagnostic output, not proof that the intended system-wide state was achieved.
+- Systems owned by the operator.
+- Disposable laboratory installations.
+- Virtual machines specifically prepared for testing.
+- Environments covered by explicit administrative authorization.
 
-## Logging and output
+The operator is responsible for documenting the permitted scope and ensuring that affected systems can be discarded or restored.
 
-The program creates a `ProtocolX` directory at the root of the system drive and writes:
+---
 
-| File | Purpose |
+# 4. Technical Overview
+
+## 4.1 Platform
+
+| Property | Description |
 |---|---|
-| `protocolx.log` | Timestamped informational, warning, and error messages. |
-| `manifest.tsv` | Tab-separated records describing processed items and selected state changes. |
+| Operating system | Microsoft Windows |
+| Implementation language | C++ |
+| API model | Native Win32 and Windows system interfaces |
+| Filesystem interface | Windows APIs and `std::filesystem` |
+| Registry interface | Windows Registry API |
+| Account interface | Windows NetAPI |
+| Cryptographic randomness | Windows BCrypt API, with additional fallback code |
+| Process coordination | Windows process APIs |
+| Console interface | Native Windows console |
+| Logging format | UTF-8 text |
+| Manifest format | Tab-separated values |
+| Architecture | Modular, source-oriented implementation |
 
-The console summary reports file and byte totals, registry/task counts, account counts, skipped locked items, errors, and the manifest location. Files scheduled for deletion on reboot may require a restart before the pending operation is completed.
+The supplied source targets Windows APIs and declares a Windows 10 API target through `_WIN32_WINNT`.
 
-## Source layout
+The source bundle does not include a complete build configuration, so the exact compiler version, standard-library requirements, and supported compiler combinations have not been independently established.
 
-```text
-src/
-├── browsers.cpp          Browser-profile module
-├── creds.cpp             Credential-related data module
-├── files.cpp             Filesystem traversal and file-processing orchestration
-├── forensic.cpp          Forensic and diagnostic data module
-├── history.cpp           Shell and application history module
-├── log.cpp               Log and manifest writer
-├── main.cpp              Argument parsing, confirmation flow, and orchestration
-├── normalize_user.cpp    Local-account and profile handling
-├── overwrite_file.cpp    Random-data and file-transform implementation
-├── px.hpp                Shared configuration, types, and declarations
-├── registry.cpp          Registry artefact module
-├── services.cpp          Windows service coordination
-├── sh.cpp                Child-process and command-output helpers
-├── shadow_copies.cpp     Volume Shadow Copy handling
-├── shellui.cpp           Explorer restart helper
-├── tasks.cpp             Scheduled-task handling
-├── ui.cpp                Console interface and confirmation prompts
-└── util.cpp              Windows, account, privilege, and path utilities
-```
+## 4.2 Main technical dependencies
 
-## Build and distribution
+The implementation interacts with several Windows facilities:
 
-No precompiled executable is included in the repository. Keeping the repository source-only adds friction and discourages casual execution, but it is **not** a security control: anyone with a suitable toolchain can attempt to build source code.
+| Component | Purpose |
+|---|---|
+| Win32 API | Filesystem, processes, environment variables, console, system configuration |
+| BCrypt | Random-number generation |
+| Windows Registry API | Registry key and value operations |
+| NetAPI | Local user enumeration and modification |
+| Shell API | Known folders and elevation |
+| Windows Security API | Process token inspection and privilege adjustment |
+| Windows Task Scheduler CLI | Scheduled-task management |
+| Windows Service Control | Service coordination |
+| Windows Event Utility | Event channel management |
+| Volume Shadow Copy tooling | Recovery snapshot management |
+| C++ Standard Library | Containers, strings, filesystem traversal, synchronization |
 
-This README intentionally does not provide a build-and-run recipe for a program whose current implementation can destroy files, alter account credentials, and remove recovery or diagnostic state. Any legitimate evaluation should begin with an independent source review, a disposable offline test VM, snapshots taken outside the guest, and a recovery plan verified before the test.
+## 4.3 Design characteristics
 
-## Research and authorization
+Protocol X follows a modular architecture.
 
-Protocol X is suitable only as a subject for controlled code review and explicitly authorized laboratory research. Do not use it to conceal unauthorised activity, interfere with another person's machine, destroy evidence, or remove data from systems outside your administrative authority.
+The majority of functional components expose a public entry point accepting a shared `Config` object and a shared `Stats` object.
 
-The operator is responsible for obtaining written authorization, validating the exact test scope, and ensuring that all affected data and accounts can be discarded or restored.
+This allows the main program to coordinate functionality without directly implementing every individual subsystem operation.
 
-## Status
+The implementation also separates common utilities, logging, console interaction, filesystem traversal, and file transformation from the higher-level modules.
 
-Experimental source snapshot. Behaviour may vary by Windows build, installed software, system configuration, and privilege context.
+---
 
-Protocol X is a research project and does **not** claim to perform certified secure erasure or guarantee a machine completely free of recoverable forensic artifacts.
+# 5. Architecture
 
-Users should be aware of several important limitations:
+The architecture can be divided into five primary layers.
 
-- Execution can be interrupted. If the process is stopped before completion, only completed operations will have taken effect and remaining artifacts may still exist.
-- Some directories or files may not be removed successfully due to active handles, permission restrictions, system protection mechanisms, or locked user profiles. In such cases, directory names or paths may still reveal information about previous usage.
-- Protocol X creates execution logs and a manifest for research, debugging, and verification purposes. These files are additional artifacts and may need to be handled separately depending on the test scenario.
+## 5.1 Application orchestration layer
 
-Future versions may introduce additional workflow options, such as an optional reboot-assisted completion stage (`--reboot`) or configurable logging behavior (`--no-writing-logs`).
+Responsible for:
 
-Protocol X intentionally remains a security research tool rather than malware. It does not implement hidden persistence, anti-analysis techniques, or mechanisms designed to prevent legitimate interruption. Any future improvements in execution resilience must maintain this distinction.
+- Initializing the console.
+- Parsing command-line arguments.
+- Creating the effective configuration.
+- Checking elevation.
+- Presenting confirmation prompts.
+- Establishing execution order.
+- Coordinating modules.
+- Producing final statistics.
+
+Primary file:
+
+`main.cpp`
+
+## 5.2 Core infrastructure layer
+
+Provides shared functionality used across modules.
+
+Responsibilities include:
+
+- Configuration definitions.
+- Statistics collection.
+- Common structures.
+- Path manipulation.
+- Environment-variable expansion.
+- Registry and system helpers.
+- Process execution.
+- Logging.
+- Console interaction.
+
+Primary files:
+
+- `px.hpp`
+- `util.cpp`
+- `sh.cpp`
+- `log.cpp`
+- `ui.cpp`
+
+## 5.3 Filesystem and artifact-processing layer
+
+Responsible for traversing selected directories and delegating individual file operations.
+
+Responsibilities include:
+
+- Directory traversal.
+- Filename matching.
+- Extension filtering.
+- Duplicate-path prevention.
+- File metadata handling.
+- Processing manifests.
+- Empty-directory cleanup.
+- File transformation.
+
+Primary files:
+
+- `files.cpp`
+- `overwrite_file.cpp`
+
+## 5.4 Windows state modules
+
+Independent modules responsible for selected classes of Windows and application state.
+
+Primary files:
+
+- `browsers.cpp`
+- `creds.cpp`
+- `history.cpp`
+- `registry.cpp`
+- `forensic.cpp`
+- `normalize_user.cpp`
+- `tasks.cpp`
+- `services.cpp`
+- `shadow_copies.cpp`
+- `shellui.cpp`
+
+## 5.5 Runtime observability layer
+
+Responsible for recording selected operations and reporting results.
+
+Primary file:
+
+`log.cpp`
+
+The application maintains both a human-readable log and a tab-separated manifest.
+
+These outputs are intended to provide diagnostic information about processing activity.
+
+---
+
+# 6. Execution Workflow
+
+The entry point is implemented in `main.cpp`.
+
+The program follows a predefined sequence of initialization, validation, subsystem coordination, processing, and reporting.
+
+## 6.1 Initialization
+
+The console is initialized and the default configuration is constructed.
+
+Command-line options are then parsed and applied to the configuration.
+
+Values that require normalization, such as the overwrite-pass count, are adjusted before execution.
+
+## 6.2 Elevation
+
+The application checks whether the current process has an elevated Windows token.
+
+If elevation is not detected, it attempts to request UAC elevation.
+
+The elevated process is responsible for carrying out the subsequent operations.
+
+## 6.3 Confirmation
+
+Unless confirmation bypass is enabled, two interactive confirmation stages are presented.
+
+The first displays a destructive-operation warning.
+
+The second requires a generated eight-character token to be entered exactly.
+
+## 6.4 Processing order
+
+The main workflow currently invokes modules in the following order:
+
+| Order | Module | Responsibility |
+|---:|---|---|
+| 1 | Services | Coordinate selected Windows services |
+| 2 | Filesystem | Process configured profile and media-related roots |
+| 3 | Windows traces | Process selected caches and activity locations |
+| 4 | Pinned items | Process selected taskbar and Start Menu locations |
+| 5 | History | Process shell, terminal, and development-tool history |
+| 6 | Browsers | Process selected browser profiles |
+| 7 | Credentials | Process credential-related locations |
+| 8 | Registry | Process selected registry artifacts |
+| 9 | Forensics | Process diagnostic and forensic-related locations |
+| 10 | Scheduled tasks | Process selected scheduled tasks |
+| 11 | Local accounts | Process selected local account configuration |
+| 12 | Wallpaper | Process selected wallpaper-related state |
+| 13 | Extra roots | Process additional configured filesystem roots |
+| 14 | Recovery state | Process Volume Shadow Copy configuration |
+| 15 | Services | Execute the service restart stage |
+| 16 | Explorer | Restart the Windows Explorer process |
+
+The actual operations depend on configuration values, permissions, operating-system state, and whether individual modules encounter errors.
+
+## 6.5 Final reporting
+
+When the workflow finishes, the program prints a summary containing:
+
+- Successfully processed file count.
+- Reported bytes.
+- Combined registry/task-related counter.
+- Processed account count.
+- Skipped or locked item count.
+- Error count.
+- Manifest path.
+
+The program returns an error-related exit code when its aggregate error counter is nonzero.
+
+The displayed counters do not constitute a complete audit of every Windows state change.
+
+---
+
+# 7. Modules and Capabilities
+
+This section describes the functional areas represented in the source.
+
+## 7.1 Filesystem processing
+
+The filesystem module uses a combination of known-folder resolution, environment-variable expansion, and explicit paths.
+
+The selected locations include areas associated with:
+
+- Desktop.
+- Downloads.
+- Documents.
+- Pictures.
+- Videos.
+- Screenshots.
+- OneDrive profile folders.
+- Temporary files.
+- User-profile root entries.
+- Selected application data.
+- Additional configured directories.
+
+The implementation supports recursive directory traversal, extension filters, filename-based matching, and duplicate-path detection.
+
+Symbolic links are skipped during recursive traversal.
+
+The behavior depends on the selected configuration and the module invoking the shared filesystem functions.
+
+An important implementation detail is that multimedia-only processing is not the default.
+
+Without the multimedia extension filter, the primary known-folder traversal can include files with unrelated extensions.
+
+## 7.2 Windows activity traces
+
+Selected Windows locations associated with recently accessed content, caches, and application interaction are included.
+
+Examples include:
+
+- Recent Items.
+- AutomaticDestinations.
+- CustomDestinations.
+- Explorer thumbnail-related storage.
+- Internet cache locations.
+- Windows WebCache.
+- Connected Devices Platform.
+- Search-related local state.
+- Terminal Server Client cache.
+- Temporary directories.
+- Crash dump locations.
+- Recycle Bin data.
+
+The implementation does not guarantee that all Windows activity traces are represented.
+
+## 7.3 Browser profiles
+
+The browser module contains lists of filenames and directory names associated with Chromium-based applications and Firefox.
+
+The source includes references to:
+
+- Browsing history.
+- Bookmarks.
+- Session databases.
+- Local storage.
+- IndexedDB.
+- Cache directories.
+- Browser preferences.
+- Download-related databases.
+- Saved-login databases.
+- Cookie databases.
+- Extension storage.
+
+Profile discovery is based on selected conventional installation and profile locations.
+
+Portable installations, nonstandard profile paths, custom browser configurations, and application-specific variations may not be discovered.
+
+## 7.4 Credential-related artifacts
+
+The credential module recognizes numerous application and development-tool storage locations.
+
+Its source includes references to:
+
+- SSH configuration and key files.
+- Git-related configuration.
+- Cloud development configuration.
+- Container-related configuration.
+- Kubernetes configuration.
+- VPN-related files.
+- Remote-access configuration.
+- File transfer application data.
+- Selected Windows credential and vault locations.
+- Selected registry data.
+
+The module also contains an additional file-extension-based scanning path for selected shell and executable-related artifacts.
+
+These are particularly sensitive areas because they may contain authentication material, private configuration, or data needed to access external systems.
+
+## 7.5 Registry artifacts
+
+The registry module contains predefined lists of keys associated with Windows Explorer, search history, application usage, recent documents, network locations, device history, and selected application configuration.
+
+Some paths are handled through recursive key deletion.
+
+Other paths are handled by enumerating and deleting selected values.
+
+Additional behavior is enabled by the aggressive configuration.
+
+Registry changes may affect unrelated Windows functionality because registry branches frequently contain more than historical information.
+
+## 7.6 Forensic and diagnostic state
+
+The forensic module includes operations related to selected Windows compatibility, execution, performance, search, diagnostic, and event-record stores.
+
+Its source references:
+
+- Prefetch.
+- AppCompatCache.
+- Amcache.
+- SRUM.
+- WMI Repository.
+- Windows Search.
+- Windows diagnostic storage.
+- Performance logs.
+- Selected registry records.
+- Windows Event Log channels.
+- Archived event records.
+
+The module is one of the most sensitive parts of the implementation because several targeted stores may be important during incident response and forensic investigations.
+
+## 7.7 Local account and profile management
+
+The account module enumerates local normal user accounts or accepts a configured account list.
+
+Its implementation includes account-name and profile-related operations.
+
+It also includes functionality that changes account password and Windows logon-related configuration.
+
+These operations may cause account lockout, authentication problems, loss of access, or unexpected automatic-logon behavior.
+
+## 7.8 Scheduled tasks
+
+The scheduled-task module obtains a task listing through the Windows Task Scheduler command-line interface.
+
+It applies a preservation policy that changes depending on the aggressive configuration.
+
+The task policy is based on task names and predefined path prefixes rather than a complete semantic assessment of each task's purpose.
+
+## 7.9 Windows services
+
+The service module coordinates a selected group of Windows services.
+
+The source contains separate stop and start stages.
+
+However, the restart stage does not restore every service stopped by the initial stage.
+
+This is an important limitation and should be addressed before treating the service workflow as reliable.
+
+## 7.10 Recovery state
+
+The shadow-copy module interacts with Volume Shadow Copy-related Windows tooling.
+
+It attempts to use more than one available mechanism when an operation reports an error.
+
+It also changes shadow-storage limits.
+
+Removing recovery snapshots can permanently reduce the available recovery options for the affected installation.
+
+---
+
+# 8. Command-Line Interface
+
+The argument parser is located in `main.cpp`.
+
+The following table documents options recognized by the supplied source.
+
+It describes implementation behavior, not a recommended execution configuration.
+
+| Option | Current behavior | Important limitation |
+|---|---|---|
+| `--help`, `-h` | Displays usage information and exits. | The printed usage text does not document every accepted option. |
+| `--dry-run` | Selects simulation branches in modules that check the setting. | Not a guaranteed read-only mode. |
+| `--scorched` | Enables additional behavior in selected modules. | Scope changes are module-specific. |
+| `--deep` | Enables deeper forensic processing and additional service handling. | Includes additional system state. |
+| `--yes` | Bypasses the two interactive confirmation gates. | Removes the interactive confirmation barrier. |
+| `--keep-downloads` | Skips Download-related roots in the initial known-folder traversal. | Not a global exclusion policy. |
+| `--passes N` | Sets the configured processing-pass count. | Values below one are normalized to one. |
+| `--plain` | Selects direct random-byte output instead of the default XOR-based transform. | Does not provide a certified sanitization guarantee. |
+| `--users a,b,c` | Provides an account-name list to the account module. | Does not restrict other modules to those accounts. |
+| `--dir PATH` | Adds a filesystem root to the additional-roots collection. | The additional-roots pass is invoked independently of the primary filesystem switch. |
+| `--media-only` | Applies the configured multimedia-extension filter to selected filesystem roots. | Does not create a global extension restriction. |
+| `--no-media` | Disables the primary filesystem/media module. | Other modules and the additional-roots pass remain separate. |
+| `--no-browsers` | Disables browser processing. | Does not disable history or credential-related processing. |
+| `--no-users` | Disables the local-account module. | Does not affect other modules. |
+| `--no-shadows` | Disables the shadow-copy module. | Does not preserve unrelated recovery or diagnostic data. |
+| `--no-wallpaper` | Disables wallpaper handling. | Does not disable other filesystem modules. |
+
+## 8.1 Important option behavior
+
+### `--dry-run`
+
+The current implementation must not be considered side-effect-free.
+
+The shared file-processing function clears file attributes before invoking the file-processing helper, independently of the dry-run setting.
+
+The main workflow also invokes the service stop and start functions without using the dry-run setting to suppress those calls.
+
+Consequently, a dry-run configuration can still alter system state.
+
+### `--scorched`
+
+The aggressive configuration changes the behavior of multiple independent modules.
+
+Its effects include additional filesystem locations, expanded registry handling, and a different scheduled-task preservation policy.
+
+It is not a universal scope switch.
+
+### `--deep`
+
+The deep configuration affects the forensic and service modules.
+
+It includes additional diagnostic-related directories and additional Windows Management Instrumentation service coordination.
+
+It does not automatically enable a complete set of additional modules.
+
+### `--keep-downloads`
+
+The option is checked during the initial configured-root traversal.
+
+It is not a global policy applied to every module.
+
+For example, unrelated modules can still inspect their own configured locations.
+
+### `--media-only`
+
+The multimedia extension list contains image and video extensions.
+
+The filter is applied to selected filesystem roots, but later profile, screenshot, and extra-root operations use separate code paths.
+
+It should therefore not be interpreted as an application-wide multimedia-only guarantee.
+
+### `--users`
+
+The supplied account list is interpreted by the local-account module.
+
+It does not impose an equivalent account boundary on browser, history, filesystem, registry, or other modules.
+
+### `--passes`
+
+The parser uses `_wtoi` to obtain the numerical value.
+
+Values below one are normalized to one.
+
+The current implementation does not establish a practical maximum or a comprehensive input-validation policy.
+
+## 8.2 Options not independently exposed
+
+The `Config` structure contains a larger number of module switches than the command-line parser exposes.
+
+The current parser does not provide individual disable switches for every functional module.
+
+Examples include separate controls for:
+
+- History.
+- Credential processing.
+- Shell-related scanning.
+- Registry operations.
+- Forensic processing.
+- Scheduled tasks.
+- Windows services.
+- Explorer restart.
+- Pinned items.
+- Additional filesystem roots.
+
+This means that the apparent scope of a single command-line option may not reflect the complete execution scope.
+
+---
+
+# 9. Configuration and Default Behavior
+
+The shared configuration structure is defined in `px.hpp`.
+
+It centralizes the program's operational settings.
+
+## 9.1 Default values
+
+The default configuration enables most functional modules.
+
+Important initial values include:
+
+| Setting | Default |
+|---|---|
+| Dry run | Disabled |
+| Aggressive mode | Disabled |
+| Deep mode | Disabled |
+| Automatic confirmation | Disabled |
+| Manifest retention | Enabled |
+| Download preservation | Disabled |
+| XOR-based transformation | Enabled |
+| Processing passes | 1 |
+| File renaming | Enabled |
+| File truncation | Enabled |
+| File deletion | Enabled |
+| Multimedia-only filter | Disabled |
+| Filesystem processing | Enabled |
+| Trace processing | Enabled |
+| Browser processing | Enabled |
+| Credential processing | Enabled |
+| Shell-related processing | Enabled |
+| History processing | Enabled |
+| Registry processing | Enabled |
+| Forensic processing | Enabled |
+| Scheduled-task processing | Enabled |
+| Local-account processing | Enabled |
+| Shadow-copy processing | Enabled |
+| Service coordination | Enabled |
+| Explorer restart | Enabled |
+
+Some settings are not directly exposed through command-line options.
+
+Some configuration members are declared but are not independently consumed by every module.
+
+## 9.2 Configuration should not be interpreted as an allowlist
+
+The presence of a configuration switch does not imply that every subsystem respects it.
+
+Each module determines which configuration members it reads.
+
+This is an important architectural limitation.
+
+Future configuration work should introduce a consistent model in which module boundaries, path boundaries, and exclusions are centrally validated.
+
+---
+
+# 10. Interactive Safety Mechanisms
+
+The console interaction logic is implemented in `ui.cpp`.
+
+## 10.1 First confirmation gate
+
+The first gate displays a warning about the destructive scope of the program.
+
+It describes selected categories of operations and asks the operator to provide an affirmative response.
+
+Negative or empty responses abort this confirmation stage.
+
+## 10.2 Second confirmation gate
+
+The second gate generates an eight-character alphanumeric token.
+
+The operator must enter the displayed token exactly.
+
+The comparison is case-sensitive and allows up to three attempts.
+
+## 10.3 Bypassing confirmation
+
+The command-line parser recognizes `--yes`.
+
+When enabled, both interactive confirmation stages are skipped.
+
+The application should therefore never rely on the confirmation interface as its only safeguard.
+
+## 10.4 Limitations of the confirmation interface
+
+The warning text is static.
+
+It is not dynamically generated from every module's exact execution scope.
+
+Consequently, some statements in the user interface can be more general than the actual behavior implemented in the source.
+
+The warning text also should not be interpreted as proof of cryptographic randomness, complete artifact removal, or successful execution of every operation.
+
+---
+
+# 11. File-by-File Source Documentation
+
+This section documents every source file included in the supplied source snapshot.
+
+Each file is described individually, focusing on its role, implementation responsibilities, and relationship with the rest of the project.
+
+## 11.1 `browsers.cpp`
+
+The browser module maintains predefined lists of filenames and directories associated with Chromium-based browsers and Firefox profiles, including history, session information, local storage, cache data, and selected databases. It discovers browser-related locations under conventional Windows application-data directories and delegates matching operations to the shared filesystem processing functions. Firefox-specific profile discovery is implemented separately under the user's roaming application-data directory, while certain Mozilla installation paths are passed through the Chromium-oriented discovery logic, making browser coverage dependent on the actual profile layout.
+
+## 11.2 `creds.cpp`
+
+This module identifies credential-related application locations and configuration files associated with development tools, remote access, cloud environments, VPN software, SSH, Git, and other applications. It also contains registry-related handling and an additional extension-based scanning path for selected shell, script, and executable files. Credential and shell-related operations are controlled by shared configuration members, but the current command-line parser does not expose independent disable switches for all of this functionality.
+
+## 11.3 `files.cpp`
+
+This is the central filesystem orchestration module and contains common functions for individual-file handling, recursive directory traversal, filename matching, duplicate prevention, and empty-directory cleanup. It also implements higher-level routines associated with Windows traces, known folders, screenshots, pinned items, wallpaper-related data, and additional configured filesystem roots. The module performs important shared processing work, so its behavior affects several other modules and is especially significant when evaluating dry-run semantics, file attributes, path coverage, and the actual scope of filesystem operations.
+
+## 11.4 `forensic.cpp`
+
+The forensic module handles selected registry data, Windows diagnostic stores, compatibility-related artifacts, execution-related records, and event-log storage. Its implementation includes interactions with Windows event channels and selected system directories containing diagnostic and performance-related information. Deep mode expands its filesystem scope, while the implementation's partial-error handling means that successful processing of one category does not establish that the overall forensic state was completely processed.
+
+## 11.5 `history.cpp`
+
+This module focuses on activity records generated by command interpreters, terminal applications, remote-access clients, and selected development environments. It includes references to PowerShell history, shell history files, Windows Terminal state, Visual Studio Code workspace storage, JetBrains-related data, and Remote Desktop cache locations. It complements `files.cpp` and `browsers.cpp` by concentrating on application-specific history rather than performing general filesystem traversal.
+
+## 11.6 `log.cpp`
+
+The logging module provides shared informational, warning, and error reporting functions together with a tab-separated processing manifest. It performs wide-character to UTF-8 conversion and protects access to its global output streams with a mutex, allowing different modules to report their operations through a common interface. The current log format uses time-of-day timestamps rather than complete date-and-time timestamps, and the manifest should be treated as diagnostic output rather than a complete forensic audit record.
+
+## 11.7 `main.cpp`
+
+This file contains the main application entry point, argument parsing, configuration initialization, privilege checks, confirmation workflow, and high-level module orchestration. It defines the order in which the different subsystems are invoked and collects the final statistics used by the console summary and process exit code. It is the central integration point of Protocol X, and changes to execution order or configuration interpretation here can affect the behavior of nearly every other source file.
+
+## 11.8 `normalize_user.cpp`
+
+The account module discovers local normal user accounts or builds a target list from explicitly provided account names. Its implementation includes local account-name changes, profile-directory handling, registry updates associated with profile paths, and modifications to account information and password state. It also changes selected Windows logon-related registry values, making this module particularly sensitive because mistakes can affect authentication, account accessibility, and the security configuration of the entire installation.
+
+## 11.9 `overwrite_file.cpp`
+
+This module implements the low-level file-processing and data-transformation functionality used by the shared filesystem layer. It contains random-data generation helpers, random name and extension generation, configurable processing passes, optional truncation, and subsequent file-management operations. Its randomness implementation includes a fallback to `rand()`, and its software-level transformations must not be presented as a guarantee of complete or certified media sanitization.
+
+## 11.10 `px.hpp`
+
+This header defines the shared configuration structure, statistics structure, result structure, platform macros, common includes, and public function declarations used throughout the project. It establishes the interfaces between independent modules and provides a centralized location for common types and namespaces. It is one of the most architecturally important files because changes to its interfaces, configuration defaults, or data structures can require coordinated updates across multiple implementation files.
+
+## 11.11 `registry.cpp`
+
+The registry module contains lists of selected current-user and machine-wide registry paths associated with Explorer, application history, search records, network information, device information, and related configuration. It implements recursive key operations, selected registry-value enumeration, and additional Office-related history handling. Aggressive mode changes the set of registry branches involved, and these operations can affect normal Windows behavior because the targeted registry structures may contain both historical information and operational configuration.
+
+## 11.12 `services.cpp`
+
+This module coordinates selected Windows services through the shared child-process execution interface. It implements separate stop and start stages, with additional Windows Management Instrumentation handling when deep mode is enabled. An important current limitation is that the start stage does not restart every service stopped by the stop stage, so the implementation does not guarantee restoration of the original service state.
+
+## 11.13 `sh.cpp`
+
+The process-execution module provides shared functions for launching Windows commands and optionally capturing their output. It builds child processes through `cmd.exe`, configures process startup information, and converts captured output into wide-character strings. The current implementation waits using a fixed timeout but does not implement a complete timeout-recovery and process-termination strategy, so callers should not interpret every return value as proof that the child process completed normally.
+
+## 11.14 `shadow_copies.cpp`
+
+This module contains functionality related to Windows Volume Shadow Copy state and shadow-storage configuration. It uses multiple Windows command-line interfaces as alternative mechanisms and records a summarized result in the shared statistics and logging system. Its fallback result handling is not fully consistent because the final PowerShell fallback does not update the earlier return-code variable, which can produce a failure report even when a later attempt may have completed.
+
+## 11.15 `shellui.cpp`
+
+The shell UI module contains the Windows Explorer restart operation used by the main workflow. It delegates process management to the shared process-execution helper and includes a short delay between the termination and subsequent startup stages. Restarting Explorer can disrupt active desktop and file-manager interactions, so this functionality should be considered an independent system-impacting operation rather than a harmless cosmetic action.
+
+## 11.16 `tasks.cpp`
+
+The scheduled-task module retrieves a list of registered Windows scheduled tasks and applies a path-based preservation policy before processing the resulting list. Normal and aggressive configurations use different preservation rules, which can result in substantially different sets of affected tasks. The module relies on external command output and task-name matching rather than validating the actual business purpose, ownership, or dependency relationships of every individual task.
+
+## 11.17 `ui.cpp`
+
+This module implements the console presentation layer, including the ASCII banner, colored output, input reading, descriptive warning messages, and both interactive confirmation gates. It also configures the Windows console for UTF-8 output and provides fallback output behavior when writing through the standard console interface is unavailable. Some displayed box-drawing characters appear encoding-corrupted in the supplied source, and the static warning text should not be treated as an authoritative description of every operation performed by the executable.
+
+## 11.18 `util.cpp`
+
+The utility module provides shared Windows functionality for environment-variable expansion, known-folder resolution, path manipulation, file and directory checks, attribute handling, privilege detection, privilege adjustment, and UAC elevation. It also contains local account SID resolution and human-readable byte formatting used by other modules. Because many parts of the application depend on these helpers, correctness issues in path resolution, privilege handling, or process elevation can affect multiple otherwise independent subsystems.
+
+---
+
+# 12. Logging and Generated Artifacts
+
+Protocol X uses a dedicated directory on the system drive.
+
+The directory name is:
+
+`ProtocolX`
+
+The current source creates and uses the following files.
+
+| File | Description |
+|---|---|
+| `protocolx.log` | Human-readable operational messages, warnings, and errors. |
+| `manifest.tsv` | Tab-separated operation records containing selected tags and paths. |
+| `wall.bmp` | Generated bitmap used by the wallpaper routine. |
+
+## 12.1 Log file
+
+The log file records messages emitted through the logging interface.
+
+The available message categories include:
+
+- Informational messages.
+- Warnings.
+- Errors.
+
+The logging code opens the file in append mode.
+
+Consequently, previously existing log content may remain when the program is executed again.
+
+## 12.2 Manifest
+
+The manifest records selected operations in a tab-separated format.
+
+The fields generally include:
+
+1. Operation tag.
+2. Original path or identifier.
+3. Resulting path or value.
+
+The actual contents depend on which module generated a record.
+
+Not every attempted operation produces a manifest entry.
+
+## 12.3 Output interpretation
+
+The log and manifest are diagnostic mechanisms.
+
+They do not represent a complete transaction journal and should not be treated as proof that every intended operation succeeded.
+
+The absence of an error record is not equivalent to independent verification of the resulting Windows state.
+
+## 12.4 Timestamp limitations
+
+The current logging format records local time in `HH:MM:SS` format.
+
+It does not include a complete date in each entry.
+
+This reduces the usefulness of the log when multiple executions are appended to the same file across different days.
+
+---
+
+# 13. Implementation Details
+
+This section describes several important implementation decisions and their practical consequences.
+
+## 13.1 Shared filesystem processing
+
+Higher-level modules use common filesystem functions rather than implementing independent directory traversal.
+
+This provides:
+
+- Consistent path processing.
+- Common statistics.
+- Shared error reporting.
+- Duplicate-path prevention.
+- Common extension filtering.
+- A common manifest interface.
+
+The implementation uses a global set protected by a mutex to avoid processing the same normalized path more than once during an execution.
+
+Path normalization is case-insensitive.
+
+## 13.2 Directory traversal
+
+Recursive traversal uses the C++ filesystem library.
+
+Permission-denied entries are skipped where the selected iterator configuration allows it.
+
+Symbolic links are not followed during the recursive processing path.
+
+Directory enumeration and file access can still fail due to permissions, locks, unusual filesystem behavior, or concurrent changes.
+
+## 13.3 File processing results
+
+Individual file-processing results are represented through a shared result structure.
+
+The result contains:
+
+- Success state.
+- Final path.
+- Windows error code.
+
+The caller then updates shared statistics and emits selected logging information.
+
+This separation makes it possible for the higher-level modules to use the same processing interface.
+
+## 13.4 Randomness
+
+The overwrite helper first attempts to use the Windows BCrypt system-preferred random provider.
+
+The source also contains an alternative Windows random-provider fallback.
+
+The final fallback uses the C runtime `rand()` function.
+
+As a result, the implementation must not make an unconditional claim that every generated byte is produced by a cryptographically secure random-number generator.
+
+A future implementation should have explicit randomness guarantees and a defined failure policy.
+
+## 13.5 Windows permissions
+
+The application checks for an elevated process token.
+
+It also contains functionality for adjusting selected process privileges.
+
+However, the successful invocation of a privilege-adjustment function does not prove that every requested privilege became available or that every protected operation will succeed.
+
+Windows access-control decisions remain dependent on the effective process token, object permissions, system protection mechanisms, and other operating-system policies.
+
+## 13.6 Child-process execution
+
+Several modules use Windows command-line tools rather than relying exclusively on native API calls.
+
+This creates a dependency on:
+
+- Available executable names.
+- Command-line parsing behavior.
+- Output encoding.
+- Windows version.
+- Installed management components.
+- Permissions of the child process.
+
+Command output parsing is not equivalent to a strongly typed API contract.
+
+---
+
+# 14. Known Limitations and Technical Debt
+
+The following limitations are visible in the supplied implementation.
+
+They should be considered part of the current project status.
+
+## 14.1 Incomplete dry-run behavior
+
+The dry-run configuration is not guaranteed to prevent all system modifications.
+
+The shared file-processing function clears file attributes before checking the actual processing result.
+
+The main execution sequence also invokes service coordination functions without a global dry-run guard.
+
+A proper dry-run architecture should separate inspection from mutation at the lowest shared layer.
+
+## 14.2 Inconsistent module-level scope
+
+Several command-line options affect only individual execution paths.
+
+The names of some options can therefore suggest stronger guarantees than the source actually implements.
+
+A centralized scope model would make these relationships easier to reason about and validate.
+
+## 14.3 Credential handling
+
+The credential module processes sensitive application locations.
+
+Operations involving credentials can cause a loss of access to external accounts, development environments, remote systems, and encrypted resources.
+
+The module does not currently have a dedicated command-line disable switch.
+
+## 14.4 Account-management risk
+
+The account module performs operations with potentially serious authentication consequences.
+
+In particular, its password and automatic-logon handling can result in insecure or unexpected logon configuration.
+
+Account management should be separated from general artifact processing and should never rely on an implicit assumption that an account can be safely modified.
+
+## 14.5 Incomplete service restoration
+
+The service stop and start functions do not form a complete restoration transaction.
+
+Some stopped services are not explicitly restarted in the start function.
+
+The implementation also does not maintain a complete snapshot of the original service states.
+
+## 14.6 Browser profile discovery
+
+The browser module relies on conventional paths and profile naming patterns.
+
+The Firefox-specific implementation is separate from the Chromium discovery path.
+
+Some Firefox installation paths are nevertheless included in the Chromium-oriented root list, which means that the presence of a listed installation directory does not guarantee discovery of its actual user profile data.
+
+## 14.7 Event-log processing
+
+The forensic module interacts with all channels returned by the event-channel listing operation.
+
+Individual channels can fail independently.
+
+The aggregate result does not guarantee that all event records were successfully processed.
+
+## 14.8 Shadow-copy reporting
+
+The shadow-copy fallback chain does not propagate every final fallback result consistently.
+
+This can produce inaccurate status reporting.
+
+Future work should use explicit result structures for each attempted operation.
+
+## 14.9 Process timeout handling
+
+The child-process helper uses a fixed wait duration.
+
+It does not implement a complete timeout response strategy involving reliable termination, cleanup, and a structured timeout result.
+
+## 14.10 Output and encoding
+
+The console implementation uses UTF-8-related handling.
+
+Some embedded presentation strings contain corrupted box-drawing characters.
+
+The logging and manifest formats also use simplified timestamp and result structures.
+
+## 14.11 Statistics are not a complete audit
+
+The aggregate counters summarize selected classes of operations.
+
+They are not a universal accounting mechanism for all file, registry, task, process, account, and service operations.
+
+In particular, a reported count should not be interpreted as a count of every modified object on the system.
+
+## 14.12 Missing test coverage
+
+No automated test suite is included in the supplied source snapshot.
+
+There is also no supplied test specification proving behavior across different Windows versions, filesystem types, profile layouts, or permission configurations.
+
+The lack of visible test artifacts means that the reliability of the implementation has not been independently established.
+
+---
+
+# 15. Security Considerations
+
+Protocol X interacts with security-sensitive components of Windows.
+
+The following areas deserve particular attention.
+
+## 15.1 Authentication state
+
+Account operations can change local user names, profile configuration, passwords, and Windows logon-related registry values.
+
+A failure during account modification can leave the operating system in an unexpected authentication state.
+
+## 15.2 Credential availability
+
+Credential-related files may contain information required for legitimate remote access, software deployment, source-code management, cloud administration, and encrypted data access.
+
+Loss of these resources may not be recoverable.
+
+## 15.3 Diagnostic integrity
+
+Event records, diagnostic databases, compatibility information, and scheduled-task data can be important to security investigations.
+
+They may also be required for troubleshooting or regulatory processes.
+
+## 15.4 Recovery availability
+
+Volume Shadow Copy functionality can provide recovery capabilities.
+
+Changes to shadow storage and recovery snapshots may remove previously available restoration options.
+
+## 15.5 System availability
+
+Changes to services, scheduled tasks, registry configuration, user profiles, and Explorer can affect system stability.
+
+Partial execution makes the consequences difficult to predict.
+
+## 15.6 Auditability
+
+The logging system records selected information about program activity.
+
+Its presence does not establish that every action was recorded.
+
+Future versions should improve audit completeness and make the distinction between attempted, successful, failed, and unverified operations explicit.
+
+---
+
+# 16. Testing and Research Environment
+
+Protocol X should be evaluated only in an isolated laboratory environment.
+
+A disposable virtual machine is preferable because it provides a controlled environment for studying operating-system state and application-generated artifacts.
+
+## 16.1 Suggested research environment characteristics
+
+A controlled environment should have:
+
+- A disposable Windows installation.
+- No production credentials.
+- No personal documents.
+- No access to important shared folders.
+- No unnecessary network connectivity.
+- Snapshots maintained outside the guest system.
+- A documented recovery procedure.
+- Synthetic application data.
+
+The laboratory should be prepared so that the loss of the guest installation does not affect other systems.
+
+## 16.2 Areas requiring validation
+
+Future testing should examine:
+
+- Filesystem traversal consistency.
+- Path normalization.
+- Permission-denied behavior.
+- File-lock behavior.
+- Error propagation.
+- Dry-run consistency.
+- Configuration parsing.
+- Statistics accuracy.
+- Logging reliability.
+- Account state reporting.
+- Service restoration.
+- Scheduled-task state reporting.
+- Windows version differences.
+- Unicode and path handling.
+
+## 16.3 Recommended testing philosophy
+
+Testing should distinguish between:
+
+1. Intended behavior.
+2. Operations actually attempted.
+3. Operations reported as successful.
+4. Resulting system state independently verified.
+
+These are four different concepts.
+
+An application should never assume that the first three automatically establish the fourth.
+
+---
+
+# 17. Development Roadmap
+
+The current source represents an experimental implementation rather than a finished or production-ready software product.
+
+Future development should prioritize correctness, observability, safety, modularity, and verifiable behavior.
+
+The following roadmap describes proposed improvements rather than features already implemented.
+
+## Phase 1 — Architecture and correctness
+
+**Priority: Critical**
+
+- Centralize configuration handling.
+- Introduce a consistent module interface.
+- Improve error propagation.
+- Improve path validation.
+- Define explicit ownership of shared resources.
+- Remove duplicated or redundant logic.
+- Improve process-execution result handling.
+- Correct inaccurate status reporting.
+- Make the help output reflect the actual command-line parser.
+
+The primary goal is to make the program's behavior predictable and its internal state easier to understand.
+
+## Phase 2 — Reliable audit and simulation
+
+**Priority: Critical**
+
+- Redesign dry-run behavior as a genuinely non-mutating inspection mode.
+- Prevent filesystem attribute modifications during simulation.
+- Prevent service changes during simulation.
+- Separate planned operations from executed operations.
+- Record explicit results for every evaluated operation.
+- Add complete date-and-time timestamps.
+- Distinguish skipped, failed, successful, and unverified actions.
+- Improve manifest consistency.
+
+A reliable simulation mode should make it possible to review the intended scope without changing the environment.
+
+## Phase 3 — Configuration redesign
+
+**Priority: High**
+
+- Provide independent module configuration.
+- Introduce explicit inclusion and exclusion rules.
+- Validate all configured paths centrally.
+- Make module dependencies visible.
+- Clarify the relationship between global settings and module-specific settings.
+- Replace ambiguous option names with precisely defined behavior.
+- Generate help information from the same metadata used by the parser.
+
+The objective is to prevent accidental scope expansion and make configuration behavior easy to audit.
+
+## Phase 4 — Windows compatibility
+
+**Priority: High**
+
+- Introduce structured Windows-version checks.
+- Improve handling of unsupported APIs.
+- Improve registry access diagnostics.
+- Improve account API result handling.
+- Improve service-state detection.
+- Improve scheduled-task output handling.
+- Improve path handling for redirected known folders.
+- Test behavior under different user-profile layouts.
+- Validate behavior on different supported Windows editions.
+
+Compatibility should be established through testing rather than assumed from the availability of a particular Windows API.
+
+## Phase 5 — Logging and reporting
+
+**Priority: High**
+
+- Introduce structured log records.
+- Include full timestamps.
+- Record module identifiers.
+- Record operation identifiers.
+- Improve error-code reporting.
+- Record the original and resulting system state where appropriate.
+- Make summary counters consistent with the manifest.
+- Improve log initialization error handling.
+- Introduce explicit execution identifiers for separate runs.
+
+Audit information should remain understandable even when a run is interrupted.
+
+## Phase 6 — Test infrastructure
+
+**Priority: High**
+
+- Introduce a dedicated test suite.
+- Add filesystem unit tests.
+- Add configuration parsing tests.
+- Add path normalization tests.
+- Add process-execution tests.
+- Add registry test fixtures.
+- Introduce Windows-based automated test environments.
+- Add regression tests for previously identified implementation defects.
+
+Tests should use synthetic data and controlled fixtures rather than real user profiles or production system state.
+
+## Phase 7 — Documentation and maintainability
+
+**Priority: Medium**
+
+- Add architecture documentation.
+- Document public interfaces.
+- Document configuration ownership.
+- Add module dependency diagrams.
+- Document error codes and reporting conventions.
+- Add contribution guidelines.
+- Document the intended research scope.
+- Maintain a versioned changelog.
+- Introduce explicit release notes.
+
+Documentation should evolve together with the source code.
+
+---
+
+# 18. Potential Future Improvements
+
+The following ideas could extend Protocol X beyond its current experimental implementation.
+
+They are conceptual proposals and are not commitments to implement every feature.
+
+## 18.1 Read-only artifact inventory
+
+A separate inventory mode could collect information about selected Windows artifact locations without attempting to modify them.
+
+Such a mode would be useful for forensic research, security assessments, and understanding the distribution of application state.
+
+Its primary purpose would be visibility rather than cleanup.
+
+## 18.2 Artifact classification
+
+Future versions could introduce a structured artifact catalog.
+
+Each catalog entry could contain:
+
+- Artifact name.
+- Artifact category.
+- Operating-system component.
+- Typical location.
+- Expected file type.
+- Relevant Windows version.
+- Research significance.
+- Detection conditions.
+- Known limitations.
+
+This would separate artifact knowledge from processing logic.
+
+## 18.3 Better audit reports
+
+The current log and TSV manifest could be supplemented with structured reports.
+
+A future reporting format might include:
+
+- Run identifier.
+- Module identifier.
+- Operation identifier.
+- Start and end timestamps.
+- Result classification.
+- Windows error code.
+- Related artifact category.
+- Verification status.
+
+This would improve the usefulness of the project for research and code review.
+
+## 18.4 Declarative configuration
+
+Instead of relying on loosely related Boolean settings, future versions could use an explicit configuration model.
+
+A declarative approach would make it easier to validate the effective configuration before any module is allowed to perform an operation.
+
+## 18.5 Better error handling
+
+The current implementation uses several independent Windows APIs and external command-line utilities.
+
+A future architecture should standardize error reporting and avoid silently losing important failure information.
+
+The reporting layer should distinguish an unavailable location from an inaccessible location, an unsupported operation, and an actual processing failure.
+
+## 18.6 Service-state observability
+
+Future service coordination should preserve a clear record of the original service state and the result of every attempted transition.
+
+It should also distinguish services that were running from services that were already stopped before the program started.
+
+The system should never assume that calling a start operation is equivalent to restoring the original service configuration.
+
+## 18.7 More comprehensive compatibility testing
+
+Windows behavior changes between releases.
+
+Future research could compare artifact locations and data formats across multiple Windows versions and application versions.
+
+This would help identify which behaviors are stable, which are version-specific, and which depend on installed software.
+
+## 18.8 Documentation-generated help
+
+The built-in command-line help should eventually be generated from a single authoritative option definition.
+
+This would prevent discrepancies between the parser and the usage text.
+
+The same definition could also support automated documentation checks.
+
+## 18.9 Stronger development workflow
+
+A future repository could introduce:
+
+- A formal coding standard.
+- Static analysis.
+- Compiler-warning enforcement.
+- Dependency tracking.
+- Automated regression testing.
+- Versioned changelogs.
+- Documented release procedures.
+- A reproducible development environment.
+
+These changes would improve long-term maintainability independently of the project's research objectives.
+
+---
+
+# 19. Project Philosophy
+
+Protocol X is built around a simple research idea:
+
+**A computer remembers more than its filesystem suggests.**
+
+Modern Windows installations are complex systems composed of many independently maintained storage mechanisms.
+
+A single user action may produce information in the filesystem, application databases, registry, diagnostics, caches, account state, or operating-system metadata.
+
+This makes digital artifact analysis fundamentally different from examining a single file or directory.
+
+Protocol X explores this complexity through a modular architecture.
+
+Its long-term research value should come from understanding these relationships, documenting system behavior, and making the results observable and reproducible.
+
+The project should remain transparent about its limitations.
+
+It should not claim complete artifact removal, certified sanitization, guaranteed irrecoverability, or perfect coverage of every Windows subsystem.
+
+Any future development should favor clear scope definitions, verifiable results, safe laboratory testing, and reliable audit information.
+
+---
+
+# 20. Current Project Status
+
+<badge>Experimental</badge>
+
+**Current status:** Experimental source snapshot.
+
+The supplied implementation contains a broad collection of Windows-oriented modules, but several important correctness and reliability issues remain unresolved.
+
+In particular:
+
+- Dry-run is not guaranteed to be side-effect-free.
+- The actual scope of individual options is module-dependent.
+- The account module can cause severe authentication consequences.
+- The service restart logic does not restore every stopped service.
+- Randomness fallback behavior weakens unconditional cryptographic guarantees.
+- Browser discovery is dependent on conventional profile layouts.
+- Shadow-copy reporting contains an inconsistency in fallback handling.
+- Process timeout handling is incomplete.
+- Logging and statistics do not constitute a complete audit trail.
+- Automated tests are not included in the supplied source snapshot.
+
+The supplied material also does not include a complete build configuration, CI pipeline, dependency manifest, or formal test specification, so those parts of the repository cannot yet be documented as established project components.
+
+## Final statement
+
+Protocol X is a Windows security-research project focused on digital artifacts, application state, and operating-system behavior.
+
+It is not a certified data-sanitization product, a production-ready administration tool, or a guarantee of complete forensic artifact removal.
+
+Its current implementation should be treated as experimental source code requiring further review, testing, and architectural refinement.
+
+**Understand the system. Document the evidence. Verify every assumption.**
+
+<p align="center">
+  <strong>PROTOCOL X</strong><br>
+  <em>The last protocol before silence.</em>
+</p>
